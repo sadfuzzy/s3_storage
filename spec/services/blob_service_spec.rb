@@ -3,7 +3,7 @@ require 'rails_helper'
 
 RSpec.describe BlobService, type: :service do
   let(:backend)      { instance_double(StorageBackends::Base) }
-  let(:resolver)     { double('resolver') }
+  let(:resolver)     { class_double(StorageBackends::Resolver) }
   let(:backend_name) { 'local' }
   let(:service) do
     described_class.new(
@@ -16,8 +16,12 @@ RSpec.describe BlobService, type: :service do
   let(:id)          { UuidV7.generate }
   let(:binary_data) { "hello\x00binary".b }
 
+  before do
+    allow(backend).to receive(:upload)
+    allow(backend).to receive(:download)
+  end
+
   describe '#store' do
-    before { allow(backend).to receive(:upload) }
 
     it 'calls backend.upload with id and binary_data' do
       service.store(id: id, binary_data: binary_data)
@@ -47,8 +51,7 @@ RSpec.describe BlobService, type: :service do
       expect(BlobMetadata.exists?(id)).to be false
     end
 
-    it 'rolls back backend upload when BlobMetadata.create! raises' do
-      allow(backend).to receive(:upload)
+    it 'does not call backend.upload when BlobMetadata.create! raises (DB validation prevents upload)' do
       bad_service = described_class.new(
         backend:      backend,
         backend_name: 'invalid-backend',
@@ -58,6 +61,13 @@ RSpec.describe BlobService, type: :service do
       expect { bad_service.store(id: id, binary_data: binary_data) }
         .to raise_error(ActiveRecord::RecordInvalid)
       expect(BlobMetadata.exists?(id)).to be false
+      expect(backend).not_to have_received(:upload)
+    end
+
+    it 'raises ArgumentError when backend does not respond to upload' do
+      expect {
+        described_class.new(backend: double('bad'), backend_name: 'local', resolver: resolver)
+      }.to raise_error(ArgumentError, /must respond to :upload/)
     end
   end
 

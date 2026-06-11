@@ -7,17 +7,18 @@ class BlobService
     @backend      = backend
     @backend_name = backend_name
     @resolver     = resolver
+    raise ArgumentError, "backend must respond to :upload and :download" \
+      unless @backend.respond_to?(:upload) && @backend.respond_to?(:download)
   end
 
   def store(id:, binary_data:)
     ActiveRecord::Base.transaction do
-      @backend.upload(id, binary_data)
       BlobMetadata.create!(
         id:              id,
         size:            binary_data.bytesize,
         storage_backend: @backend_name,
-        created_at:      Time.current
       )
+      @backend.upload(id, binary_data)
     end
   end
 
