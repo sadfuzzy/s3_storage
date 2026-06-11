@@ -38,8 +38,26 @@ RSpec.describe StorageBackends::Local do
     end
 
     it 'raises an error when the file does not exist' do
-      expect { backend.download('nonexistent-uuid') }
+      missing = '00000000-0000-0000-0000-000000000001'
+      expect { backend.download(missing) }
         .to raise_error(RuntimeError, /not found/)
+    end
+  end
+
+  describe 'path traversal protection' do
+    it 'rejects ids with path separators' do
+      expect { backend.upload('../../../etc/passwd-0000-0000-0000-000000000000', 'x'.b) }
+        .to raise_error(ArgumentError, /invalid blob id/)
+    end
+
+    it 'rejects ids that are not UUID format' do
+      expect { backend.upload('not-a-uuid', 'x'.b) }
+        .to raise_error(ArgumentError, /invalid blob id/)
+    end
+
+    it 'rejects nil id' do
+      expect { backend.upload(nil, 'x'.b) }
+        .to raise_error(ArgumentError, /invalid blob id/)
     end
   end
 
