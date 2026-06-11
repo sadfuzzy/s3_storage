@@ -1,0 +1,61 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/moyasar_storage_production
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_PATH: /rails/storage
+      API_TOKEN: dev-api-token-change-in-production
+      SECRET_KEY_BASE: dev-secret-key-base-must-be-64-chars-minimum-replace-in-production
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - rails_storage:/rails/storage
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: moyasar_storage_production
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  ftpd:
+    image: stilliard/pure-ftpd:hardened
+    ports:
+      - "21:21"
+      - "30000-30009:30000-30009"
+    environment:
+      PUBLICHOST: "localhost"
+      FTP_USER_NAME: ftpuser
+      FTP_USER_PASS: ftppass
+      FTP_USER_HOME: /home/ftpusers/ftpuser
+    volumes:
+      - ftpd_data:/home/ftpusers
+
+volumes:
+  postgres_data:
+  minio_data:
+  ftpd_data:
+  rails_storage:
