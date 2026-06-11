@@ -1,0 +1,196 @@
+openapi: "3.0.3"
+info:
+  title: Moyasar Simple Drive
+  version: "1.0.0"
+  description: |
+    Pluggable object-storage API. Clients upload and retrieve binary blobs via
+    a JSON/Base64 envelope. The server persists blobs to one of four backends
+    (local filesystem, PostgreSQL, FTP, or S3-compatible) selected at runtime
+    via the `STORAGE_BACKEND` environment variable.
+
+    All endpoints require a Bearer token (`Authorization: Bearer <API_TOKEN>`).
+
+servers:
+  - url: http://localhost:3000
+    description: Local Docker Compose stack
+  - url: https://your-production-host
+    description: Production
+
+security:
+  - BearerAuth: []
+
+paths:
+  /v1/blobs:
+    post:
+      summary: Upload a blob
+      operationId: createBlob
+      description: |
+        Accepts a UUID (client-generated) and a strict Base64-encoded binary
+        payload. The blob is stored in the active backend and metadata is
+        persisted in PostgreSQL. The entire payload is held in RAM during
+        processing — keep individual blobs under ~50 MB per request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlobCreateRequest"
+            examples:
+              text_file:
+                summary: Upload a small text file
+                value:
+                  id: "019eb884-4e72-7043-92ac-9953071bce69"
+                  data: "aGVsbG8gd29ybGQ="
+              binary_file:
+                summary: Upload arbitrary binary data
+                value:
+                  id: "01920000-0000-7000-8000-000000000001"
+                  data: "AAABAAAAAQAAAAEAAAAB"
+      responses:
+        "201":
+          description: Blob stored successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlobCreateResponse"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                bad_base64:
+                  value: { "error": "invalid Base64 encoding" }
+                bad_id:
+                  value: { "error": "invalid id format" }
+                missing_param:
+                  value: { "error": "param is missing or the value is empty: id" }
+        "401":
+          description: Missing or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                value: { "error": "Unauthorized" }
+
+  /v1/blobs/{id}:
+    get:
+      summary: Retrieve a blob
+      operationId: getBlob
+      description: |
+        Returns the blob metadata and the binary payload re-encoded as strict
+        Base64. The server resolves the backend from the stored metadata, so
+        the retrieval backend matches whatever was used at upload time.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: UUID v7 of the blob (same value passed to POST)
+          schema:
+            type: string
+            format: uuid
+            example: "019eb884-4e72-7043-92ac-9953071bce69"
+      responses:
+        "200":
+          description: Blob found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlobGetResponse"
+        "401":
+          description: Missing or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Blob not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                value: { "error": "blob not found" }
+
+  /up:
+    get:
+      summary: Liveness check
+      operationId: healthCheck
+      description: Returns 200 when the Rails app boots without errors. Does not require authentication.
+      security: []
+      responses:
+        "200":
+          description: Application is alive
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque token (hex string recommended)
+
+  schemas:
+    BlobCreateRequest:
+      type: object
+      required:
+        - id
+        - data
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: |
+            Client-supplied UUID v7. Must match
+            `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`.
+            The server rejects non-UUID values to prevent path/command injection
+            across all storage backends.
+          example: "019eb884-4e72-7043-92ac-9953071bce69"
+        data:
+          type: string
+          format: byte
+          description: |
+            Strict Base64-encoded binary payload (`Base64.strict_encode64`).
+            Standard Base64 with line breaks is rejected. No size limit is
+            enforced server-side — callers should stay under 50 MB.
+          example: "aGVsbG8gd29ybGQ="
+
+    BlobCreateResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Echo of the uploaded blob id
+          example: "019eb884-4e72-7043-92ac-9953071bce69"
+
+    BlobGetResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "019eb884-4e72-7043-92ac-9953071bce69"
+        data:
+          type: string
+          format: byte
+          description: Strict Base64-encoded binary content
+          example: "aGVsbG8gd29ybGQ="
+        size:
+          type: integer
+          description: Unencoded payload size in bytes
+          example: 11
+        created_at:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp of upload
+          example: "2026-06-12T18:00:00.000Z"
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+          example: "invalid Base64 encoding"
