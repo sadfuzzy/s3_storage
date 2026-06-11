@@ -25,5 +25,14 @@ RSpec.describe StorageBackends::Resolver do
       allow(ENV).to receive(:fetch).with('STORAGE_BACKEND', 'local').and_return('local')
       expect(described_class.call).to be_a(StorageBackends::Base)
     end
+
+    it 'resolves uppercase keys case-insensitively' do
+      expect(described_class.call('LOCAL')).to be_a(StorageBackends::Base)
+    end
+
+    it 'raises ArgumentError for nil input' do
+      expect { described_class.call(nil) }
+        .to raise_error(ArgumentError, /Unknown storage backend/)
+    end
   end
 end
