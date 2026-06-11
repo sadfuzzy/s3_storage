@@ -24,6 +24,21 @@ class V1::BlobsController < ApplicationController
   end
 
   def show
-    render json: {}, status: :ok
+    service = BlobService.new(backend: StorageBackends::Resolver.call)
+    result  = service.retrieve(id: params[:id])
+    encoded = Base64.strict_encode64(result[:data])
+    size       = result[:size]
+    created_at = result[:created_at]
+    result     = nil
+    GC.start
+
+    render json: {
+      id:         params[:id],
+      data:       encoded,
+      size:       size,
+      created_at: created_at.iso8601,
+    }
+  rescue ActiveRecord::RecordNotFound
+    render json: { error: 'blob not found' }, status: :not_found
   end
 end
