@@ -18,6 +18,7 @@ module StorageBackends
     end
 
     def upload(id, binary_data)
+      validate_id!(id)
       connect do |ftp|
         ftp.chdir(@path)
         io = StringIO.new(binary_data.b)
@@ -26,6 +27,7 @@ module StorageBackends
     end
 
     def download(id)
+      validate_id!(id)
       connect do |ftp|
         ftp.chdir(@path)
         buf = String.new('', encoding: 'BINARY')

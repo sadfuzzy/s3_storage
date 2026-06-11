@@ -20,10 +20,8 @@ module StorageBackends
 
     private
 
-    UUID_RE = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
-
     def file_path(id)
-      raise ArgumentError, "invalid blob id: #{id.inspect}" unless id.is_a?(String) && id.match?(UUID_RE)
+      validate_id!(id)
 
       hex  = id.tr('-', '').downcase
       dir1 = hex[0..1]
