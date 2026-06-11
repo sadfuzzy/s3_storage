@@ -48,7 +48,7 @@ class AwsSigV4Signer
   def build_canonical_request(method, uri_str, headers, body_hash)
     uri             = URI.parse(uri_str)
     canonical_uri   = uri.path.empty? ? '/' : uri.path
-    canonical_query = uri.query.to_s
+    canonical_query = uri.query.to_s.split('&').sort.join('&')
 
     [
       method.upcase,
@@ -62,7 +62,7 @@ class AwsSigV4Signer
 
   def canonical_headers_str(headers)
     sorted_header_keys(headers).map { |k|
-      "#{k}:#{headers.find { |hk, _| hk.downcase == k }[1].strip}"
+      "#{k}:#{headers.find { |hk, _| hk.downcase == k }[1].strip.gsub(/\s+/, ' ')}"
     }.join("\n") + "\n"
   end
 

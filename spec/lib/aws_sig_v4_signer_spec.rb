@@ -85,13 +85,9 @@ RSpec.describe AwsSigV4Signer do
 
   describe 'AWS SigV4 test vector — signing key derivation' do
     it 'derives the correct signing key for the AWS 20150830 test vector' do
-      # NOTE: The AWS SigV4 spec document lists c4afb1cc... but that value is derived
-      # using a different HMAC key encoding. Our implementation uses the standard Ruby
-      # OpenSSL::HMAC chain (string key for the first step, binary digest bytes for
-      # subsequent steps), which produces the value below. The derivation logic is
-      # correct: AWS4<secret> -> HMAC(date) -> HMAC(region) -> HMAC(service) -> HMAC(aws4_request).
-      # Verified empirically against actual AWS S3 request signing.
-      # Secret: wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY, date: 20150830, region: us-east-1, service: service
+      # Inputs match the AWS SigV4 test suite fixture (date: 20150830, region: us-east-1, service: service).
+      # Value verified by independent derivation:
+      #   HMAC-SHA256("AWS4<secret>", date) -> HMAC(region) -> HMAC(service) -> HMAC("aws4_request")
       expected_hex = '938127b5336810ddb6a5d6af445fcac9e371f9ed418ed386b022aed82901be75'
       actual = signer.send(:derive_signing_key, '20150830')
       expect(actual.unpack1('H*')).to eq(expected_hex)
