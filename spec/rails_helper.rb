@@ -68,6 +68,18 @@ RSpec.configure do |config|
   # Filter lines from Rails gems in backtraces.
   config.filter_rails_from_backtrace!
   config.include FactoryBot::Syntax::Methods
+
+  config.before(:each, type: :request) do
+    @_saved_api_token       = ENV['API_TOKEN']
+    @_saved_storage_backend = ENV['STORAGE_BACKEND']
+    ENV['API_TOKEN']        = 'test-api-token'
+    ENV['STORAGE_BACKEND']  = 'database'
+  end
+
+  config.after(:each, type: :request) do
+    ENV['API_TOKEN']       = @_saved_api_token
+    ENV['STORAGE_BACKEND'] = @_saved_storage_backend
+  end
 end
 
 Shoulda::Matchers.configure do |config|
