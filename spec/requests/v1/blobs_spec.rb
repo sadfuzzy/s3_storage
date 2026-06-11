@@ -7,6 +7,68 @@ RSpec.describe 'V1 Blobs API', type: :request do
   let(:binary)       { "test\x00binary".b }
   let(:encoded)      { Base64.strict_encode64(binary) }
 
+  describe 'POST /v1/blobs' do
+    context 'with valid authorization and payload' do
+      it 'returns 201 and the blob id' do
+        post '/v1/blobs', params: { id: id, data: encoded }.to_json,
+             headers: json_headers
+        expect(response).to have_http_status(:created)
+        expect(JSON.parse(response.body)['id']).to eq(id)
+      end
+
+      it 'persists BlobMetadata in the database' do
+        post '/v1/blobs', params: { id: id, data: encoded }.to_json,
+             headers: json_headers
+        expect(BlobMetadata.exists?(id)).to be true
+      end
+
+      it 'stores the binary payload via the database backend' do
+        post '/v1/blobs', params: { id: id, data: encoded }.to_json,
+             headers: json_headers
+        stored = DatabaseStorageBlob.where(blob_id: id).pick(:binary_data)
+        expect(stored).to eq(binary)
+      end
+    end
+
+    context 'with invalid Base64' do
+      it 'returns 400' do
+        post '/v1/blobs', params: { id: id, data: 'not!!!valid===base64' }.to_json,
+             headers: json_headers
+        expect(response).to have_http_status(:bad_request)
+        expect(JSON.parse(response.body)['error']).to match(/base64/i)
+      end
+    end
+
+    context 'with invalid id format' do
+      it 'returns 400 for non-UUID id' do
+        post '/v1/blobs', params: { id: 'not-a-uuid', data: encoded }.to_json,
+             headers: json_headers
+        expect(response).to have_http_status(:bad_request)
+        expect(JSON.parse(response.body)['error']).to match(/invalid id/i)
+      end
+
+      it 'returns 400 for path-traversal attempt in id' do
+        post '/v1/blobs', params: { id: '../../../etc/passwd', data: encoded }.to_json,
+             headers: json_headers
+        expect(response).to have_http_status(:bad_request)
+      end
+    end
+
+    context 'with missing params' do
+      it 'returns 400 when id is missing' do
+        post '/v1/blobs', params: { data: encoded }.to_json,
+             headers: json_headers
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it 'returns 400 when data is missing' do
+        post '/v1/blobs', params: { id: id }.to_json,
+             headers: json_headers
+        expect(response).to have_http_status(:bad_request)
+      end
+    end
+  end
+
   describe 'authentication' do
     it 'returns 401 when Authorization header is missing' do
       post '/v1/blobs', params: { id: id, data: encoded }.to_json,
