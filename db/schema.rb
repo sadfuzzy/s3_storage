@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_06_11_211331) do
+ActiveRecord::Schema[7.2].define(version: 2026_06_11_211432) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -21,4 +21,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_11_211331) do
     t.index ["created_at"], name: "index_blob_metadata_on_created_at"
     t.index ["storage_backend"], name: "index_blob_metadata_on_storage_backend"
   end
+
+  create_table "database_storage_blobs", id: { type: :string, limit: 36 }, force: :cascade do |t|
+    t.string "blob_id", limit: 36, null: false
+    t.binary "binary_data", null: false
+    t.index ["blob_id"], name: "index_database_storage_blobs_on_blob_id", unique: true
+  end
+
+  add_foreign_key "database_storage_blobs", "blob_metadata", column: "blob_id"
 end
