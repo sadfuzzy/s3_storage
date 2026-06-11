@@ -10,8 +10,15 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 0) do
+ActiveRecord::Schema[7.2].define(version: 2026_06_11_211331) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
+  create_table "blob_metadata", id: { type: :string, limit: 36 }, force: :cascade do |t|
+    t.bigint "size", null: false
+    t.string "storage_backend", limit: 20, null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_blob_metadata_on_created_at"
+    t.index ["storage_backend"], name: "index_blob_metadata_on_storage_backend"
+  end
 end
