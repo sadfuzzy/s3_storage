@@ -91,4 +91,16 @@ RSpec.describe StorageBackends::S3 do
         .to raise_error(RuntimeError, /S3 download failed: 404/)
     end
   end
+
+  describe 'id validation' do
+    it 'rejects non-UUID ids in upload' do
+      expect { backend.upload('../../secret', 'x'.b) }
+        .to raise_error(ArgumentError, /invalid blob id/)
+    end
+
+    it 'rejects non-UUID ids in download' do
+      expect { backend.download('not-a-uuid') }
+        .to raise_error(ArgumentError, /invalid blob id/)
+    end
+  end
 end

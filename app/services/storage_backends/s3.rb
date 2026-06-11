@@ -22,6 +22,7 @@ module StorageBackends
     end
 
     def upload(id, binary_data)
+      validate_id!(id)
       uri     = object_uri(id)
       headers = sign('PUT', uri, { 'host' => uri.host }, binary_data)
 
@@ -36,6 +37,7 @@ module StorageBackends
     end
 
     def download(id)
+      validate_id!(id)
       uri     = object_uri(id)
       headers = sign('GET', uri, { 'host' => uri.host }, '')
 
@@ -59,7 +61,7 @@ module StorageBackends
       now       = Time.now.utc
       date_time = now.strftime('%Y%m%dT%H%M%SZ')
       date_only = now.strftime('%Y%m%d')
-      body_hash = Digest::SHA256.hexdigest(body.to_s)
+      body_hash = Digest::SHA256.hexdigest(body.is_a?(String) ? body.b : body.to_s)
 
       headers = extra_headers.merge(
         'x-amz-date'           => date_time,
