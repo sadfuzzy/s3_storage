@@ -113,4 +113,65 @@ RSpec.describe 'V1 Blobs API — multi-backend integration', type: :request do
       end
     end
   end
+
+  # -----------------------------------------------------------------------
+  # S3 backend — WebMock in-memory store
+  # -----------------------------------------------------------------------
+  describe 's3 backend' do
+    let(:s3_store)    { {} }
+    let(:s3_bucket)   { 'test-bucket' }
+    let(:s3_endpoint) { 'https://s3.us-east-1.amazonaws.com' }
+
+    before do
+      ENV['STORAGE_BACKEND']      = 's3'   # overrides rails_helper's 'database'
+      ENV['S3_BUCKET']            = s3_bucket
+      ENV['S3_REGION']            = 'us-east-1'
+      ENV['S3_ENDPOINT']          = s3_endpoint
+      ENV['S3_ACCESS_KEY_ID']     = 'AKIATEST'
+      ENV['S3_SECRET_ACCESS_KEY'] = 'testsecret'
+
+      # Capture PUT body into s3_store keyed by path
+      stub_request(:put, /s3\.us-east-1\.amazonaws\.com/)
+        .to_return do |req|
+          s3_store[req.uri.path] = req.body
+          { status: 200, body: '' }
+        end
+
+      # Serve GET body from s3_store
+      stub_request(:get, /s3\.us-east-1\.amazonaws\.com/)
+        .to_return do |req|
+          { status: 200, body: s3_store[req.uri.path].to_s }
+        end
+    end
+
+    after do
+      %w[S3_BUCKET S3_REGION S3_ENDPOINT S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY].each { |k| ENV.delete(k) }
+      # rails_helper after hook restores STORAGE_BACKEND
+    end
+
+    it 'POST stores the blob and GET retrieves identical binary data' do
+      post '/v1/blobs', params: { id: id, data: encoded }.to_json,
+           headers: json_headers
+      expect(response).to have_http_status(:created)
+
+      get "/v1/blobs/#{id}", headers: auth_headers
+      expect(response).to have_http_status(:ok)
+
+      body = JSON.parse(response.body)
+      expect(body['id']).to eq(id)
+      expect(Base64.strict_decode64(body['data'])).to eq(binary)
+      expect(body['size']).to eq(binary.bytesize)
+    end
+
+    it 'signs both PUT and GET requests with AWS4-HMAC-SHA256' do
+      post '/v1/blobs', params: { id: id, data: encoded }.to_json,
+           headers: json_headers
+      expect(WebMock).to have_requested(:put, "#{s3_endpoint}/#{s3_bucket}/#{id}")
+        .with(headers: { 'Authorization' => /^AWS4-HMAC-SHA256 / })
+
+      get "/v1/blobs/#{id}", headers: auth_headers
+      expect(WebMock).to have_requested(:get, "#{s3_endpoint}/#{s3_bucket}/#{id}")
+        .with(headers: { 'Authorization' => /^AWS4-HMAC-SHA256 / })
+    end
+  end
 end
